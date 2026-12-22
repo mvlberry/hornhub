@@ -1,4 +1,5 @@
 import { validateRom, romURL, readRomResponse, createRomLibrary } from './nes-rom.mjs';
+import { createNesInput } from './nes-input.mjs';
 
 const root = document.querySelector('[data-nes-player]');
 if (root) setupPlayer(root);
@@ -31,8 +32,6 @@ function setupPlayer(player) {
   const { NES, Controller } = window.jsnes;
   const frame = context.createImageData(256, 240);
   const pixels = new Uint32Array(frame.data.buffer);
-  const buttonMap = { ArrowUp: 'UP', KeyW: 'UP', ArrowDown: 'DOWN', KeyS: 'DOWN', ArrowLeft: 'LEFT', KeyA: 'LEFT', ArrowRight: 'RIGHT', KeyD: 'RIGHT', KeyX: 'A', KeyZ: 'B', Enter: 'START', ShiftLeft: 'SELECT', ShiftRight: 'SELECT' };
-  const held = new Map();
   let nes = null;
   let romData = null;
   let gameName = '';
@@ -70,29 +69,22 @@ function setupPlayer(player) {
     overlayTitle.textContent = heading;
     overlayHint.textContent = hint;
   }
-  function press(name, source) {
-    if (!running) return;
-    const sources = held.get(name) || new Set();
-    if (!sources.size) nes.buttonDown(1, Controller[`BUTTON_${name}`]);
-    sources.add(source);
-    held.set(name, sources);
-    touchButtons.filter(button => button.dataset.nesButton === name).forEach(button => button.classList.add('is-held'));
-  }
-  function release(name, source) {
-    const sources = held.get(name);
-    if (!sources) return;
-    sources.delete(source);
-    if (!sources.size) {
-      nes?.buttonUp(1, Controller[`BUTTON_${name}`]);
-      held.delete(name);
-      touchButtons.filter(button => button.dataset.nesButton === name).forEach(button => button.classList.remove('is-held'));
+  function syncTouchButtons() {
+    for (const button of touchButtons) {
+      button.classList.toggle('is-held', input.isHeld(button.dataset.nesButton));
     }
   }
-  function releaseAll() {
-    for (const name of held.keys()) nes?.buttonUp(1, Controller[`BUTTON_${name}`]);
-    held.clear();
-    touchButtons.forEach(button => button.classList.remove('is-held'));
-  }
+  const input = createNesInput({
+    buttonDown(port, name) {
+      nes.buttonDown(port, Controller[`BUTTON_${name}`]);
+      if (port === 1) syncTouchButtons();
+    },
+    buttonUp(port, name) {
+      nes.buttonUp(port, Controller[`BUTTON_${name}`]);
+      if (port === 1) syncTouchButtons();
+    },
+  });
+  const { release, releaseAll } = input;
   function clearAudio() {
     sampleCount = 0;
     audioNode?.port.postMessage({ reset: true });
@@ -306,14 +298,11 @@ function setupPlayer(player) {
     if (event.code === 'Space' && nes && !loading) {
       event.preventDefault();
       if (!event.repeat) running ? pause() : start();
-    } else if (buttonMap[event.code] && running) {
+    } else if (running && input.keyDown(event.code)) {
       event.preventDefault();
-      press(buttonMap[event.code], event.code);
     }
   });
-  window.addEventListener('keyup', event => {
-    if (buttonMap[event.code]) release(buttonMap[event.code], event.code);
-  });
+  window.addEventListener('keyup', event => input.keyUp(event.code));
   viewport.addEventListener('pointerdown', () => viewport.focus({ preventScroll: true }));
   viewport.addEventListener('blur', releaseAll);
   touchButtons.forEach(button => {
@@ -322,13 +311,13 @@ function setupPlayer(player) {
       if (!running || event.button > 0) return;
       event.preventDefault();
       button.setPointerCapture(event.pointerId);
-      press(name, `pointer-${event.pointerId}`);
+      input.press(name, `pointer-${event.pointerId}`);
     });
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
       button.addEventListener(type, event => release(name, `pointer-${event.pointerId}`));
     }
     button.addEventListener('keydown', event => {
-      if (['Enter', 'Space'].includes(event.code)) { event.preventDefault(); press(name, `touch-key-${event.code}`); }
+      if (running && ['Enter', 'Space'].includes(event.code)) { event.preventDefault(); input.press(name, `touch-key-${event.code}`); }
     });
     button.addEventListener('keyup', event => {
       if (['Enter', 'Space'].includes(event.code)) { event.preventDefault(); release(name, `touch-key-${event.code}`); }

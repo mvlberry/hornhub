@@ -14,7 +14,7 @@
   </div>
   <div class="nes-player" data-nes-player data-state="empty" data-audio-worklet="{{ $worklet.RelPermalink }}">
     <div class="nes-topbar"><span class="nes-label"><span class="nes-power" aria-hidden="true"></span>NES <span class="nes-edition">/ 8-BIT CORNER</span></span><span class="nes-game-name" data-current-game>尚未插入卡带</span></div>
-    <div class="nes-viewport" tabindex="0" aria-label="游戏画面。方向键或 WASD 移动，X 为 A，Z 为 B，Enter 开始，Shift 选择，空格暂停。">
+    <div class="nes-viewport" tabindex="0" aria-label="游戏画面。1P 用 WASD 移动，J、K 为 A、B，U、I 为连发 A、B。2P 用方向键移动，1、2 为 A、B，4、5 为连发 A、B。Enter 开始，Shift 选择，空格暂停或继续。">
       <canvas width="256" height="240" aria-label="NES 游戏画面"></canvas>
       <div class="nes-overlay">
         <div class="nes-cartridge-icon" aria-hidden="true"><span></span></div>
@@ -36,8 +36,27 @@
     </div>
   </div>
   <div class="nes-below"><p class="nes-status" role="status" aria-live="polite">从卡带架选一款游戏，点击「开始游戏」。</p><span class="nes-format">NES / 8-BIT</span></div>
-  <div class="nes-key-guide" aria-label="键盘说明"><span><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> / WASD 移动</span><span><kbd>X</kbd> A · <kbd>Z</kbd> B</span><span><kbd>Enter</kbd> 开始</span><span><kbd>Shift</kbd> 选择</span><span><kbd>Space</kbd> 暂停</span></div>
-  <p class="nes-footnote">点击画面后使用键盘，手机可使用下方手柄。切换到其他页面或窗口时会自动暂停。</p>
+  <div class="nes-key-guide">
+    <table aria-label="双人键盘操作">
+      <thead>
+        <tr><th scope="col">玩家</th><th scope="col">移动</th><th scope="col">A</th><th scope="col">B</th><th scope="col">连发 A</th><th scope="col">连发 B</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th scope="row">1P</th>
+          <td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></td>
+          <td><kbd>J</kbd></td><td><kbd>K</kbd></td><td><kbd>U</kbd></td><td><kbd>I</kbd></td>
+        </tr>
+        <tr>
+          <th scope="row">2P</th>
+          <td><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></td>
+          <td><kbd>1</kbd></td><td><kbd>2</kbd></td><td><kbd>4</kbd></td><td><kbd>5</kbd></td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="nes-system-keys"><span><kbd>Enter</kbd> 开始</span><span><kbd>Shift</kbd> 选择</span><span><kbd>Space</kbd> 暂停 / 继续</span></div>
+  </div>
+  <p class="nes-footnote">点击画面后使用键盘，按住连发键即可连续出招。2P 可用主键盘数字键或小键盘。手机可用触屏手柄操作 1P。切换页面或窗口时会自动暂停。</p>
   <noscript><p class="nes-noscript">模拟器需要 JavaScript。请开启 JavaScript 后刷新页面。</p></noscript>
 </section>
 <script src="{{ "vendor/jsnes/2.1.0/jsnes.min.js" | relURL }}" defer></script>

@@ -335,6 +335,99 @@ test('static catalog shares the refresh timeout and explicit cancellation signal
   }
 });
 
+// Read both actual JSNES controller ports while the synthetic ROM runs.
+async function gamepads() {
+  const { createNesInput } = await import('../assets/js/nes-input.mjs');
+  const { NES, Controller } = require('../static/vendor/jsnes/2.1.0/jsnes.min.js');
+  const nes = new NES({ emulateSound: false });
+  nes.loadROM(fixture());
+  const button = name => Controller[`BUTTON_${name}`];
+  const input = createNesInput({
+    buttonDown: (port, name) => nes.buttonDown(port, button(name)),
+    buttonUp: (port, name) => nes.buttonUp(port, button(name)),
+  });
+  const names = ['A', 'B', 'SELECT', 'START', 'UP', 'DOWN', 'LEFT', 'RIGHT'];
+  function frame() {
+    nes.frame();
+    return [1, 2].map(port => names.filter(name => nes.controllers[port].state[button(name)] & 1));
+  }
+  return { input, frame };
+}
+
+test('keyboard directs WASD and J/K to 1P, arrows and digits or numpad to 2P', async () => {
+  const { input, frame } = await gamepads();
+  const p1 = {
+    KeyW: 'UP', KeyA: 'LEFT', KeyS: 'DOWN', KeyD: 'RIGHT',
+    KeyJ: 'A', KeyK: 'B', Enter: 'START', ShiftLeft: 'SELECT', ShiftRight: 'SELECT',
+  };
+  const p2 = {
+    ArrowUp: 'UP', ArrowLeft: 'LEFT', ArrowDown: 'DOWN', ArrowRight: 'RIGHT',
+    Digit1: 'A', Digit2: 'B', Numpad1: 'A', Numpad2: 'B',
+  };
+  for (const [code, name] of Object.entries({ ...p1, ...p2 })) {
+    assert.equal(input.keyDown(code), true, code);
+    const expected = code in p1 ? [[name], []] : [[], [name]];
+    assert.deepEqual(frame(), expected, code);
+    assert.deepEqual(frame(), expected, code);
+    assert.equal(input.keyUp(code), true, code);
+    assert.deepEqual(frame(), [[], []], code);
+  }
+  assert.equal(input.keyDown('Space'), false, 'Space stays available for pause');
+  for (const code of ['KeyX', 'KeyZ']) assert.equal(input.keyDown(code), false, code);
+});
+
+test('U/I and both sets of 4/5 pulse A/B on emulator frames, then stop on release', async () => {
+  const { input, frame } = await gamepads();
+  for (const [code, active] of [
+    ['KeyU', [['A'], []]], ['KeyI', [['B'], []]],
+    ['Digit4', [[], ['A']]], ['Digit5', [[], ['B']]],
+    ['Numpad4', [[], ['A']]], ['Numpad5', [[], ['B']]],
+  ]) {
+    input.keyDown(code);
+    for (let i = 0; i < 2; i++) {
+      assert.deepEqual(frame(), active, code);
+      assert.deepEqual(frame(), [[], []], code);
+    }
+    input.keyUp(code);
+    assert.deepEqual(frame(), [[], []], code);
+    assert.deepEqual(frame(), [[], []], code);
+  }
+});
+
+test('turbo release restores normal buttons without dropping touch or the other port', async () => {
+  const { input, frame } = await gamepads();
+  input.keyDown('KeyJ');
+  input.press('A', 'pointer-1');
+  input.keyDown('Digit1');
+  input.keyDown('Numpad1');
+  input.keyDown('KeyU');
+  input.keyDown('Digit5');
+  assert.equal(input.isHeld('B'), false, '2P turbo should not highlight 1P touch controls');
+  assert.deepEqual(frame(), [['A'], ['A', 'B']]);
+  assert.deepEqual(frame(), [[], ['A']]);
+  input.keyUp('KeyU');
+  input.keyUp('Digit1');
+  assert.deepEqual(frame(), [['A'], ['A', 'B']]);
+  input.keyUp('KeyJ');
+  input.keyUp('Numpad1');
+  assert.deepEqual(frame(), [['A'], []]);
+  input.release('A', 'pointer-1');
+  assert.deepEqual(frame(), [[], ['B']]);
+});
+
+test('releaseAll on pause or blur clears both ports and held turbo sources', async () => {
+  const { input, frame } = await gamepads();
+  input.press('B', 'pointer-1');
+  for (const code of ['KeyW', 'KeyU', 'ArrowDown', 'Numpad5']) input.keyDown(code);
+  assert.deepEqual(frame(), [['A', 'B', 'UP'], ['B', 'DOWN']]);
+  assert.equal(input.isHeld('A'), true);
+  input.releaseAll();
+  assert.equal(input.isHeld('A'), false);
+  for (let i = 0; i < 3; i++) assert.deepEqual(frame(), [[], []]);
+  input.keyDown('ArrowDown');
+  assert.deepEqual(frame(), [[], ['DOWN']]);
+});
+
 test('vendored core can execute an original synthetic test ROM', () => {
   const { NES } = require('../static/vendor/jsnes/2.1.0/jsnes.min.js');
   let frames = 0;
