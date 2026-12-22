@@ -1,7 +1,7 @@
 // Bind physical keys to JSNES ports. JSNES clocks TURBO_A/B on each emulated frame.
 const bindings = new Map([
   ['KeyW', [1, 'UP']], ['KeyS', [1, 'DOWN']], ['KeyA', [1, 'LEFT']], ['KeyD', [1, 'RIGHT']],
-  ['KeyJ', [1, 'A']], ['KeyK', [1, 'B']], ['KeyU', [1, 'TURBO_A']], ['KeyI', [1, 'TURBO_B']],
+  ['KeyK', [1, 'A']], ['KeyJ', [1, 'B']], ['KeyI', [1, 'TURBO_A']], ['KeyU', [1, 'TURBO_B']],
   ['Digit1', [1, 'SELECT']], ['Digit2', [1, 'START']],
   ['Enter', [1, 'START']], ['ShiftLeft', [1, 'SELECT']], ['ShiftRight', [1, 'SELECT']],
   ['ArrowUp', [2, 'UP']], ['ArrowDown', [2, 'DOWN']], ['ArrowLeft', [2, 'LEFT']], ['ArrowRight', [2, 'RIGHT']],

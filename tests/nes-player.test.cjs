@@ -358,7 +358,7 @@ test('digit row 1/2 and numpad 7/8 are separate select/start pairs', async () =>
   const { input, frame } = await gamepads();
   const p1 = {
     KeyW: 'UP', KeyA: 'LEFT', KeyS: 'DOWN', KeyD: 'RIGHT',
-    KeyJ: 'A', KeyK: 'B', Digit1: 'SELECT', Digit2: 'START',
+    KeyK: 'A', KeyJ: 'B', Digit1: 'SELECT', Digit2: 'START',
     Enter: 'START', ShiftLeft: 'SELECT', ShiftRight: 'SELECT',
   };
   const p2 = {
@@ -377,10 +377,10 @@ test('digit row 1/2 and numpad 7/8 are separate select/start pairs', async () =>
   for (const code of ['KeyX', 'KeyZ']) assert.equal(input.keyDown(code), false, code);
 });
 
-test('U/I and both sets of 4/5 pulse A/B on emulator frames, then stop on release', async () => {
+test('I/U and both sets of 4/5 pulse A/B on emulator frames, then stop on release', async () => {
   const { input, frame } = await gamepads();
   for (const [code, active] of [
-    ['KeyU', [['A'], []]], ['KeyI', [['B'], []]],
+    ['KeyI', [['A'], []]], ['KeyU', [['B'], []]],
     ['Digit4', [[], ['A']]], ['Digit5', [[], ['B']]],
     ['Numpad4', [[], ['A']]], ['Numpad5', [[], ['B']]],
   ]) {
@@ -397,19 +397,19 @@ test('U/I and both sets of 4/5 pulse A/B on emulator frames, then stop on releas
 
 test('turbo release restores normal buttons without dropping touch or the other port', async () => {
   const { input, frame } = await gamepads();
-  input.keyDown('KeyJ');
+  input.keyDown('KeyK');
   input.press('A', 'pointer-1');
   input.keyDown('Numpad1');
-  input.keyDown('KeyU');
+  input.keyDown('KeyI');
   input.keyDown('Digit5');
   input.keyDown('Numpad5');
   assert.equal(input.isHeld('B'), false, '2P turbo should not highlight 1P touch controls');
   assert.deepEqual(frame(), [['A'], ['A', 'B']]);
   assert.deepEqual(frame(), [[], ['A']]);
-  input.keyUp('KeyU');
+  input.keyUp('KeyI');
   input.keyUp('Digit5');
   assert.deepEqual(frame(), [['A'], ['A', 'B']]);
-  input.keyUp('KeyJ');
+  input.keyUp('KeyK');
   input.keyUp('Numpad1');
   assert.deepEqual(frame(), [['A'], []]);
   input.release('A', 'pointer-1');
@@ -418,19 +418,23 @@ test('turbo release restores normal buttons without dropping touch or the other 
 
 test('each port can swap A/B and both turbo keys independently', async () => {
   const { input, frame } = await gamepads();
+  const default1P = { A: 'K', B: 'J', TURBO_A: 'I', TURBO_B: 'U' };
+  const default2P = { A: '1', B: '2', TURBO_A: '4', TURBO_B: '5' };
+  assert.deepEqual(input.actionKeys(1), default1P);
+  assert.deepEqual(input.actionKeys(2), default2P);
   for (const [one, two] of [[true, false], [false, true], [true, true], [false, false]]) {
     input.setSwapped(1, one);
     input.setSwapped(2, two);
     assert.deepEqual(input.actionKeys(1), one
-      ? { A: 'K', B: 'J', TURBO_A: 'I', TURBO_B: 'U' }
-      : { A: 'J', B: 'K', TURBO_A: 'U', TURBO_B: 'I' });
+      ? { A: 'J', B: 'K', TURBO_A: 'U', TURBO_B: 'I' }
+      : default1P);
     assert.deepEqual(input.actionKeys(2), two
       ? { A: '2', B: '1', TURBO_A: '5', TURBO_B: '4' }
-      : { A: '1', B: '2', TURBO_A: '4', TURBO_B: '5' });
+      : default2P);
     for (const [a, b, turbo, index] of [
-      ['KeyJ', 'Numpad1', false, 0], ['KeyK', 'Numpad2', false, 1],
-      ['KeyU', 'Numpad4', true, 0], ['KeyI', 'Numpad5', true, 1],
-      ['KeyU', 'Digit4', true, 0], ['KeyI', 'Digit5', true, 1],
+      ['KeyK', 'Numpad1', false, 0], ['KeyJ', 'Numpad2', false, 1],
+      ['KeyI', 'Numpad4', true, 0], ['KeyU', 'Numpad5', true, 1],
+      ['KeyI', 'Digit4', true, 0], ['KeyU', 'Digit5', true, 1],
     ]) {
       input.keyDown(a);
       input.keyDown(b);
@@ -446,7 +450,7 @@ test('each port can swap A/B and both turbo keys independently', async () => {
 
 test('changing A/B while held leaves touch labels, select/start and the other port intact', async () => {
   const { input, frame } = await gamepads();
-  for (const code of ['KeyJ', 'Digit1', 'ShiftLeft', 'Numpad1', 'Numpad8']) input.keyDown(code);
+  for (const code of ['KeyK', 'Digit1', 'ShiftLeft', 'Numpad1', 'Numpad8']) input.keyDown(code);
   input.press('A', 'pointer-1');
   input.setSwapped(1, true);
   input.setSwapped(1, true);
@@ -456,7 +460,7 @@ test('changing A/B while held leaves touch labels, select/start and the other po
   input.keyUp('ShiftLeft');
   input.setSwapped(2, true);
   assert.deepEqual(frame(), [['B'], ['B', 'START']]);
-  for (const code of ['KeyJ', 'Numpad1', 'Numpad8']) input.keyUp(code);
+  for (const code of ['KeyK', 'Numpad1', 'Numpad8']) input.keyUp(code);
   assert.deepEqual(frame(), [[], []]);
 
   input.keyDown('Digit4');
@@ -467,14 +471,14 @@ test('changing A/B while held leaves touch labels, select/start and the other po
   input.releaseAll();
   assert.deepEqual(frame(), [[], []]);
   assert.deepEqual(frame(), [[], []]);
-  input.keyDown('KeyJ');
+  input.keyDown('KeyK');
   assert.deepEqual(frame(), [['B'], []], 'blur keeps the current layout');
 });
 
 test('releaseAll on pause or blur clears both ports and held turbo sources', async () => {
   const { input, frame } = await gamepads();
   input.press('B', 'pointer-1');
-  for (const code of ['KeyW', 'KeyU', 'ArrowDown', 'Numpad5']) input.keyDown(code);
+  for (const code of ['KeyW', 'KeyI', 'ArrowDown', 'Numpad5']) input.keyDown(code);
   assert.deepEqual(frame(), [['A', 'B', 'UP'], ['B', 'DOWN']]);
   assert.equal(input.isHeld('A'), true);
   input.releaseAll();

@@ -110,12 +110,23 @@ function setupPlayer(player) {
   }
   for (const toggle of page.querySelectorAll('[data-swap]')) {
     const port = Number(toggle.dataset.swap);
-    const preference = `nes.swapAB.${port}`;
-    try { toggle.checked = localStorage.getItem(preference) === 'true'; } catch { /* Storage is optional. */ }
+    // Store the physical A key so changing a default never flips a saved layout.
+    const preference = `nes.keyA.${port}`;
+    const { A, B } = input.actionKeys(port);
+    try {
+      const saved = localStorage.getItem(preference);
+      if (saved === null) {
+        // The old switch was relative to J/K for 1P and 1/2 for 2P.
+        const previous = localStorage.getItem(`nes.swapAB.${port}`);
+        toggle.checked = previous === (port === 1 ? 'false' : 'true');
+      } else {
+        toggle.checked = saved === B;
+      }
+    } catch { /* Storage is optional. */ }
     updateLayout(port, toggle.checked);
     toggle.addEventListener('change', () => {
       updateLayout(port, toggle.checked);
-      try { localStorage.setItem(preference, String(toggle.checked)); } catch { /* Keep the in-memory layout. */ }
+      try { localStorage.setItem(preference, toggle.checked ? B : A); } catch { /* Keep the in-memory layout. */ }
       if (running) viewport.focus({ preventScroll: true });
     });
   }
