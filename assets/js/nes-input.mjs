@@ -57,3 +57,45 @@ export function createNesInput({ buttonDown, buttonUp }) {
     },
   };
 }
+
+// This title menu accepts only a new SELECT edge on the last tick of its
+// 16-frame countdown. Read the timer without changing the game or its clock.
+export function createMenuInput(nes, Controller, timedSelect) {
+  const ram = nes.cpu.mem;
+  const inMenu = () => timedSelect && ram[0x770] === 0 && ram[0x772] === 3;
+  let selectQueued = false;
+  let startQueued = false;
+  function reset() {
+    selectQueued = startQueued = false;
+  }
+  return {
+    buttonDown(port, name) {
+      if (port === 1 && name === 'SELECT' && inMenu()) {
+        selectQueued = true;
+      } else if (port === 1 && name === 'START' && inMenu()) {
+        // Sample even a sub-frame Enter tap, after any pending player selection.
+        startQueued = true;
+      } else {
+        nes.buttonDown(port, Controller[`BUTTON_${name}`]);
+      }
+    },
+    buttonUp(port, name) {
+      nes.buttonUp(port, Controller[`BUTTON_${name}`]);
+    },
+    frame() {
+      if (!inMenu()) reset();
+      let pulse;
+      if (selectQueued && ram[0x780] === 1) {
+        pulse = Controller.BUTTON_SELECT;
+        selectQueued = false;
+      } else if (!selectQueued && startQueued) {
+        pulse = Controller.BUTTON_START;
+        startQueued = false;
+      }
+      if (pulse === undefined) return nes.frame();
+      nes.buttonDown(1, pulse);
+      try { nes.frame(); } finally { nes.buttonUp(1, pulse); }
+    },
+    reset,
+  };
+}

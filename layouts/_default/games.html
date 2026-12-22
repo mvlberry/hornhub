@@ -25,7 +25,7 @@
     </div>
     <div class="nes-toolbar" aria-label="模拟器控制">
       <div class="nes-toolbar-group"><button type="button" data-action="pause" disabled>暂停</button><button type="button" data-action="restart" disabled>重新开始</button></div>
-      <div class="nes-toolbar-group"><button type="button" data-action="sound" aria-pressed="false" disabled>开启声音</button><button type="button" data-action="fullscreen">全屏</button><button type="button" data-action="choose" disabled>换一盘 <span aria-hidden="true">↗</span></button></div>
+      <div class="nes-toolbar-group"><button type="button" data-action="sound" aria-pressed="true" disabled>关闭声音</button><button type="button" data-action="fullscreen">全屏</button><button type="button" data-action="choose" disabled>换一盘 <span aria-hidden="true">↗</span></button></div>
     </div>
     <div class="nes-touch-controls" aria-label="触屏手柄">
       <div class="nes-dpad" aria-label="方向键">
@@ -59,7 +59,7 @@
   <p class="nes-footnote">点击画面后使用键盘，按住连发键即可连续出招。2P 可用主键盘数字键或小键盘。手机可用触屏手柄操作 1P。切换页面或窗口时会自动暂停。</p>
   <noscript><p class="nes-noscript">模拟器需要 JavaScript。请开启 JavaScript 后刷新页面。</p></noscript>
 </section>
-<script src="{{ "vendor/jsnes/2.1.0/jsnes.min.js" | relURL }}" defer></script>
+<script src="{{ "vendor/jsnes/3.1.0/jsnes.min.js" | relURL }}" defer></script>
 {{ $player := resources.Get "js/nes-player.js" | js.Build (dict "targetPath" "js/nes-player.js" "minify" true "target" "es2020") | fingerprint }}
 <script src="{{ $player.RelPermalink }}" integrity="{{ $player.Data.Integrity }}" defer></script>
 {{ partial "footer.html" . }}

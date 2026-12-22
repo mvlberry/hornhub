@@ -1,5 +1,5 @@
-import { validateRom, romURL, readRomResponse, createRomLibrary } from './nes-rom.mjs';
-import { createNesInput } from './nes-input.mjs';
+import { validateRom, romURL, readRomResponse, createRomLibrary, needsMenuTiming } from './nes-rom.mjs';
+import { createNesInput, createMenuInput } from './nes-input.mjs';
 
 const root = document.querySelector('[data-nes-player]');
 if (root) setupPlayer(root);
@@ -33,6 +33,8 @@ function setupPlayer(player) {
   const frame = context.createImageData(256, 240);
   const pixels = new Uint32Array(frame.data.buffer);
   let nes = null;
+  let menuInput = null;
+  let timedSelect = false;
   let romData = null;
   let gameName = '';
   let running = false;
@@ -42,8 +44,8 @@ function setupPlayer(player) {
   let elapsed = 0;
   let loadSequence = 0;
   let request = null;
-  let muted = true;
-  let soundBusy = false;
+  let muted = false;
+  let audioPlayback = null;
   let audioContext = null;
   let audioNode = null;
   let audioPromise = null;
@@ -59,7 +61,7 @@ function setupPlayer(player) {
     control('pause').disabled = !nes || loading;
     control('pause').textContent = nes && !running ? '继续' : '暂停';
     control('restart').disabled = !nes || loading;
-    control('sound').disabled = !nes || soundBusy;
+    control('sound').disabled = !nes || loading;
     control('sound').textContent = muted ? '开启声音' : '关闭声音';
     control('sound').setAttribute('aria-pressed', String(!muted));
     touchButtons.forEach(button => { button.disabled = !running; });
@@ -76,26 +78,31 @@ function setupPlayer(player) {
   }
   const input = createNesInput({
     buttonDown(port, name) {
-      nes.buttonDown(port, Controller[`BUTTON_${name}`]);
+      menuInput.buttonDown(port, name);
       if (port === 1) syncTouchButtons();
     },
     buttonUp(port, name) {
-      nes.buttonUp(port, Controller[`BUTTON_${name}`]);
+      menuInput.buttonUp(port, name);
       if (port === 1) syncTouchButtons();
     },
   });
-  const { release, releaseAll } = input;
-  function clearAudio() {
+  const { release } = input;
+  function releaseAll() {
+    input.releaseAll();
+    menuInput?.reset();
+  }
+  function stopAudio() {
+    audioPlayback = null;
     sampleCount = 0;
     audioNode?.port.postMessage({ reset: true });
+    audioContext?.suspend().catch(() => {});
   }
   function pause(report = true) {
     running = false;
     cancelAnimationFrame(animation);
     animation = 0;
     releaseAll();
-    clearAudio();
-    audioContext?.suspend().catch(() => {});
+    stopAudio();
     if (nes && !loading) {
       overlay('paused', '游戏已暂停', '点击「继续」或在画面内按空格，回到游戏。');
       if (report) announce(`${gameName} · 已暂停`);
@@ -129,8 +136,20 @@ function setupPlayer(player) {
         throw error;
       });
     }
-    await audioPromise;
-    if (running && !muted) await audioContext.resume();
+    // Resume within the user's gesture, without waiting for the worklet or ROM download.
+    await Promise.all([audioPromise, audioContext?.resume()]);
+  }
+  function playAudio() {
+    if (muted || audioPlayback) return;
+    const playback = ensureAudio();
+    audioPlayback = playback;
+    playback.catch(() => {
+      if (audioPlayback !== playback) return;
+      stopAudio();
+      muted = true;
+      controls();
+      if (running) announce('声音暂不可用，可点击「开启声音」重试。', true);
+    });
   }
   function tick(time) {
     if (!running) return;
@@ -138,7 +157,7 @@ function setupPlayer(player) {
     elapsed += Math.min(time - previousTime, 50);
     previousTime = time;
     try {
-      while (elapsed >= 1000 / 60) { nes.frame(); elapsed -= 1000 / 60; }
+      while (elapsed >= 1000 / 60) { menuInput.frame(); elapsed -= 1000 / 60; }
       flushSamples();
     } catch {
       pause(false);
@@ -157,14 +176,10 @@ function setupPlayer(player) {
     announce(`${gameName} · 正在运行${muted ? '（静音）' : ''}`);
     controls();
     viewport.focus({ preventScroll: true });
-    if (!muted) ensureAudio().catch(() => {
-      muted = true;
-      controls();
-      announce('声音暂不可用，游戏仍可静音运行。', true);
-    });
+    playAudio();
     animation = requestAnimationFrame(tick);
   }
-  function install(bytes, name) {
+  function install(bytes, name, useMenuTiming) {
     validateRom(bytes);
     const candidate = new NES({
       sampleRate: 48000,
@@ -175,6 +190,10 @@ function setupPlayer(player) {
       onAudioSample: writeSample,
     });
     try { candidate.loadROM(bytes); } catch { throw new Error('这款游戏暂不兼容，请从卡带架选择其他游戏。'); }
+    // This revision reads an uninitialized world index on boot (0xff becomes 0-1).
+    if (useMenuTiming) candidate.cpu.mem.fill(0, 0, 0x800);
+    timedSelect = useMenuTiming;
+    menuInput = createMenuInput(candidate, Controller, timedSelect);
     nes = candidate;
     romData = bytes;
     gameName = name;
@@ -189,19 +208,22 @@ function setupPlayer(player) {
     const timeout = setTimeout(() => { timedOut = true; controller.abort(); }, 20000);
     pause(false);
     loading = true;
+    playAudio();
     overlay('loading', '正在读取卡带', '稍等片刻，八位世界就要开始了。');
     announce('正在加载游戏…');
     controls();
     try {
       const bytes = await read(controller.signal);
+      const useMenuTiming = await needsMenuTiming(bytes);
       if (sequence !== loadSequence) return;
       if (controller.signal.aborted) throw new DOMException('ROM reading aborted', 'AbortError');
-      install(bytes, name);
+      install(bytes, name, useMenuTiming);
       loading = false;
       start();
     } catch (error) {
       if (sequence !== loadSequence) return;
       controller.abort();
+      stopAudio();
       loading = false;
       overlay('error', '卡带没有读出来', nes ? '上一盘游戏还在，可以点击「继续」，或从卡带架选择其他游戏。' : '请刷新列表重试，或从卡带架选择其他游戏。');
       const message = timedOut ? '加载超时，请检查网络后重试。' : error.name === 'TypeError' ? '无法加载游戏，请检查网络后重试。' : error.message;
@@ -272,23 +294,21 @@ function setupPlayer(player) {
       case 'pause': running ? pause() : start(); break;
       case 'restart':
         pause(false);
-        try { install(romData, gameName); start(); }
+        try { install(romData, gameName, timedSelect); start(); }
         catch { overlay('error', '这盘卡带暂时无法运行', '请从卡带架选择其他游戏。'); announce('重新开始失败，请选择其他游戏。', true); }
         break;
       case 'sound':
         muted = !muted;
-        soundBusy = true;
         controls();
-        try {
-          if (!muted) await ensureAudio();
-          else { clearAudio(); await audioContext?.suspend(); }
-          announce(`${gameName} · ${muted ? '声音已关闭' : '声音已开启'}`);
-        } catch { muted = true; announce('此浏览器暂无法播放声音，游戏仍可静音运行。', true); }
-        finally { soundBusy = false; controls(); }
+        if (muted) stopAudio();
+        else if (running) playAudio();
+        announce(`${gameName} · ${muted ? '声音已关闭' : '声音已开启'}`);
+        if (running) viewport.focus({ preventScroll: true });
         break;
       case 'fullscreen':
         try { if (document.fullscreenElement) await document.exitFullscreen(); else await player.requestFullscreen(); }
         catch { announce('当前浏览器不支持全屏，可以继续在页面内游玩。'); }
+        if (running) viewport.focus({ preventScroll: true });
         break;
     }
   });

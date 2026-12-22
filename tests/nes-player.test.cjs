@@ -2,6 +2,7 @@ const { test, before } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
+const { NES, Controller } = require('../static/vendor/jsnes/3.1.0/jsnes.min.js');
 
 let rom;
 before(async () => { rom = await import('../assets/js/nes-rom.mjs'); });
@@ -338,7 +339,6 @@ test('static catalog shares the refresh timeout and explicit cancellation signal
 // Read both actual JSNES controller ports while the synthetic ROM runs.
 async function gamepads() {
   const { createNesInput } = await import('../assets/js/nes-input.mjs');
-  const { NES, Controller } = require('../static/vendor/jsnes/2.1.0/jsnes.min.js');
   const nes = new NES({ emulateSound: false });
   nes.loadROM(fixture());
   const button = name => Controller[`BUTTON_${name}`];
@@ -428,8 +428,86 @@ test('releaseAll on pause or blur clears both ports and held turbo sources', asy
   assert.deepEqual(frame(), [[], ['DOWN']]);
 });
 
+// Sample JSNES port 1 inside each simulated menu frame, before a pulse is released.
+async function menu(timed = true, phase = 2) {
+  const { createMenuInput } = await import('../assets/js/nes-input.mjs');
+  const nes = new NES({ emulateSound: false });
+  const mem = nes.cpu.mem;
+  mem[0x770] = 0;
+  mem[0x772] = 3;
+  mem[0x780] = phase;
+  const samples = [];
+  const pressed = () => ['SELECT', 'START'].filter(name => nes.controllers[1].state[Controller[`BUTTON_${name}`]] & 1).join('+');
+  nes.frame = () => {
+    samples.push(pressed());
+    if (--mem[0x780] === 0) mem[0x780] = 16;
+  };
+  const input = createMenuInput(nes, Controller, timed);
+  function frames(count) {
+    for (let i = 0; i < count; i++) input.frame();
+    return samples.splice(0);
+  }
+  return { input, mem, frames, pressed };
+}
+
+test('a title SELECT tap at any timer phase reaches exactly one eligible frame', async () => {
+  for (let phase = 1; phase <= 16; phase++) {
+    const { input, frames, pressed } = await menu(true, phase);
+    input.buttonDown(1, 'SELECT');
+    input.buttonUp(1, 'SELECT');
+    const expected = Array(phase).fill('');
+    expected[phase - 1] = 'SELECT';
+    assert.deepEqual(frames(phase), expected, `phase ${phase}`);
+    assert.equal(pressed(), '');
+  }
+});
+
+test('a quick SELECT then START tap selects first and starts on the next frame', async () => {
+  const { input, frames } = await menu();
+  for (const button of ['SELECT', 'START']) {
+    input.buttonDown(1, button);
+    input.buttonUp(1, button);
+  }
+  assert.deepEqual(frames(4), ['', 'SELECT', 'START', '']);
+});
+
+test('a short title START tap works between frames, including just after SELECT', async () => {
+  const { input, frames } = await menu(true, 1);
+  input.buttonDown(1, 'SELECT');
+  input.buttonUp(1, 'SELECT');
+  assert.deepEqual(frames(1), ['SELECT']);
+  input.buttonDown(1, 'START');
+  input.buttonUp(1, 'START');
+  assert.deepEqual(frames(2), ['START', '']);
+});
+
+test('holding SELECT does not cycle the menu and reset discards pending taps', async () => {
+  const { input, frames } = await menu();
+  input.buttonDown(1, 'SELECT');
+  assert.deepEqual(frames(2), ['', 'SELECT']);
+  assert.deepEqual(frames(16), Array(16).fill(''));
+  input.buttonUp(1, 'SELECT');
+  input.buttonDown(1, 'SELECT');
+  input.buttonUp(1, 'SELECT');
+  input.reset();
+  assert.deepEqual(frames(16), Array(16).fill(''));
+});
+
+test('SELECT remains immediate outside the title or when timing is disabled', async () => {
+  for (const [timed, mode, task] of [[false, 0, 3], [true, 1, 3], [true, 0, 2]]) {
+    const { input, mem, frames, pressed } = await menu(timed);
+    mem[0x770] = mode;
+    mem[0x772] = task;
+    input.buttonDown(1, 'SELECT');
+    assert.equal(pressed(), 'SELECT');
+    assert.deepEqual(frames(3), ['SELECT', 'SELECT', 'SELECT']);
+    input.buttonUp(1, 'SELECT');
+    assert.equal(pressed(), '');
+    assert.deepEqual(frames(1), ['']);
+  }
+});
+
 test('vendored core can execute an original synthetic test ROM', () => {
-  const { NES } = require('../static/vendor/jsnes/2.1.0/jsnes.min.js');
   let frames = 0;
   const nes = new NES({ onFrame(buffer) { assert.equal(buffer.length, 256 * 240); frames++; }, emulateSound: false });
   nes.loadROM(fixture());
@@ -437,7 +515,6 @@ test('vendored core can execute an original synthetic test ROM', () => {
   assert.equal(frames, 3);
 });
 test('original pulse program generates finite, non-silent stereo samples', () => {
-  const { NES } = require('../static/vendor/jsnes/2.1.0/jsnes.min.js');
   let nonSilent = 0;
   const nes = new NES({ sampleRate: 48000, onAudioSample(left, right) {
     assert(Number.isFinite(left) && Number.isFinite(right));

@@ -1,6 +1,15 @@
 export const MAX_ROM_BYTES = 8 * 1024 * 1024;
 export const MAX_LIBRARY_BYTES = 1024 * 1024;
 
+// Only this specific cartridge revision needs zeroed power-on RAM and timed SELECT.
+// Matching the file rather than the title leaves other revisions alone.
+export async function needsMenuTiming(bytes) {
+  if (bytes.length !== 40976 || !globalThis.crypto?.subtle) return false;
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  const hex = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+  return hex === 'fac86ec81aa86bd3f637b674569266966992b845f3df22bf7aad18eb9381f671';
+}
+
 export function validateRom(bytes) {
   if (bytes.byteLength > MAX_ROM_BYTES) throw new Error('ROM 不能超过 8 MB。');
   if (bytes.length < 16 || bytes[0] !== 0x4e || bytes[1] !== 0x45 || bytes[2] !== 0x53 || bytes[3] !== 0x1a) {
