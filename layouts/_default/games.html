@@ -14,7 +14,7 @@
   </div>
   <div class="nes-player" data-nes-player data-state="empty" data-audio-worklet="{{ $worklet.RelPermalink }}">
     <div class="nes-topbar"><span class="nes-label"><span class="nes-power" aria-hidden="true"></span>NES <span class="nes-edition">/ 8-BIT CORNER</span></span><span class="nes-game-name" data-current-game>尚未插入卡带</span></div>
-    <div class="nes-viewport" tabindex="0" aria-label="游戏画面。1P 用 WASD 移动，J、K 为 A、B，U、I 为连发 A、B。2P 用方向键移动，1、2 为 A、B，4、5 为连发 A、B。Enter 开始，Shift 选择，空格暂停或继续。">
+    <div class="nes-viewport" tabindex="0" aria-label="游戏画面">
       <canvas width="256" height="240" aria-label="NES 游戏画面"></canvas>
       <div class="nes-overlay">
         <div class="nes-cartridge-icon" aria-hidden="true"><span></span></div>
@@ -24,7 +24,7 @@
       </div>
     </div>
     <div class="nes-toolbar" aria-label="模拟器控制">
-      <div class="nes-toolbar-group"><button type="button" data-action="pause" disabled>暂停</button><button type="button" data-action="restart" disabled>重新开始</button></div>
+      <div class="nes-toolbar-group"><button type="button" data-action="pause" disabled>暂停</button><button type="button" data-action="restart" disabled>重新开始</button><button type="button" data-action="overclock" aria-label="超频" aria-pressed="false" hidden>超频</button></div>
       <div class="nes-toolbar-group"><button type="button" data-action="sound" aria-pressed="true" disabled>关闭声音</button><button type="button" data-action="fullscreen">全屏</button><button type="button" data-action="choose" disabled>换一盘 <span aria-hidden="true">↗</span></button></div>
     </div>
     <div class="nes-touch-controls" aria-label="触屏手柄">
@@ -37,26 +37,33 @@
   </div>
   <div class="nes-below"><p class="nes-status" role="status" aria-live="polite">从卡带架选一款游戏，点击「开始游戏」。</p><span class="nes-format">NES / 8-BIT</span></div>
   <div class="nes-key-guide">
+    <div class="nes-key-settings">
+      <strong>键位设置</strong>
+      <label><input type="checkbox" data-swap="1">1P 交换 A/B</label>
+      <label><input type="checkbox" data-swap="2">2P 交换 A/B</label>
+    </div>
     <table aria-label="双人键盘操作">
       <thead>
-        <tr><th scope="col">玩家</th><th scope="col">移动</th><th scope="col">A</th><th scope="col">B</th><th scope="col">连发 A</th><th scope="col">连发 B</th></tr>
+        <tr><th scope="col">玩家</th><th scope="col">移动</th><th scope="col">A</th><th scope="col">B</th><th scope="col">连发 A</th><th scope="col">连发 B</th><th scope="col">选择</th><th scope="col">开始</th></tr>
       </thead>
       <tbody>
-        <tr>
-          <th scope="row">1P</th>
+        <tr data-port="1">
+          <th scope="row">1P<small>主键盘</small></th>
           <td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></td>
-          <td><kbd>J</kbd></td><td><kbd>K</kbd></td><td><kbd>U</kbd></td><td><kbd>I</kbd></td>
+          <td><kbd data-button="A">J</kbd></td><td><kbd data-button="B">K</kbd></td><td><kbd data-button="TURBO_A">U</kbd></td><td><kbd data-button="TURBO_B">I</kbd></td>
+          <td><kbd>1</kbd></td><td><kbd>2</kbd></td>
         </tr>
-        <tr>
-          <th scope="row">2P</th>
+        <tr data-port="2">
+          <th scope="row">2P<small>小键盘</small></th>
           <td><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></td>
-          <td><kbd>1</kbd></td><td><kbd>2</kbd></td><td><kbd>4</kbd></td><td><kbd>5</kbd></td>
+          <td><kbd data-button="A">1</kbd></td><td><kbd data-button="B">2</kbd></td><td><kbd data-button="TURBO_A">4</kbd></td><td><kbd data-button="TURBO_B">5</kbd></td>
+          <td><kbd>7</kbd></td><td><kbd>8</kbd></td>
         </tr>
       </tbody>
     </table>
-    <div class="nes-system-keys"><span><kbd>Enter</kbd> 开始</span><span><kbd>Shift</kbd> 选择</span><span><kbd>Space</kbd> 暂停 / 继续</span></div>
+    <div class="nes-system-keys"><span><kbd>Space</kbd> 暂停 / 继续</span><span><kbd>Shift</kbd> 1P 选择</span><span><kbd>Enter</kbd> 1P 开始</span></div>
   </div>
-  <p class="nes-footnote">点击画面后使用键盘，按住连发键即可连续出招。2P 可用主键盘数字键或小键盘。手机可用触屏手柄操作 1P。切换页面或窗口时会自动暂停。</p>
+  <p class="nes-footnote">点击画面后使用键盘。1P 的 1、2 在 Q、W 上方，2P 的数字键在小键盘上。按住连发键即可连续出招，2P 也可用主键盘 4、5 连发。交换 A/B 时，连发键也会对调。触屏手柄控制 1P，切换窗口时游戏自动暂停。</p>
   <noscript><p class="nes-noscript">模拟器需要 JavaScript。请开启 JavaScript 后刷新页面。</p></noscript>
 </section>
 <script src="{{ "vendor/jsnes/3.1.0/jsnes.min.js" | relURL }}" defer></script>

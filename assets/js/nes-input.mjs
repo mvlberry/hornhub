@@ -2,17 +2,17 @@
 const bindings = new Map([
   ['KeyW', [1, 'UP']], ['KeyS', [1, 'DOWN']], ['KeyA', [1, 'LEFT']], ['KeyD', [1, 'RIGHT']],
   ['KeyJ', [1, 'A']], ['KeyK', [1, 'B']], ['KeyU', [1, 'TURBO_A']], ['KeyI', [1, 'TURBO_B']],
+  ['Digit1', [1, 'SELECT']], ['Digit2', [1, 'START']],
   ['Enter', [1, 'START']], ['ShiftLeft', [1, 'SELECT']], ['ShiftRight', [1, 'SELECT']],
   ['ArrowUp', [2, 'UP']], ['ArrowDown', [2, 'DOWN']], ['ArrowLeft', [2, 'LEFT']], ['ArrowRight', [2, 'RIGHT']],
+  ['Numpad1', [2, 'A']], ['Numpad2', [2, 'B']], ['Numpad4', [2, 'TURBO_A']], ['Numpad5', [2, 'TURBO_B']],
+  ['Numpad7', [2, 'SELECT']], ['Numpad8', [2, 'START']],
+  ['Digit4', [2, 'TURBO_A']], ['Digit5', [2, 'TURBO_B']],
 ]);
-for (const prefix of ['Digit', 'Numpad']) {
-  bindings.set(prefix + '1', [2, 'A']);
-  bindings.set(prefix + '2', [2, 'B']);
-  bindings.set(prefix + '4', [2, 'TURBO_A']);
-  bindings.set(prefix + '5', [2, 'TURBO_B']);
-}
+const swappedButtons = { A: 'B', B: 'A', TURBO_A: 'TURBO_B', TURBO_B: 'TURBO_A' };
 
 export function createNesInput({ buttonDown, buttonUp }) {
+  const layout = new Map(bindings);
   const held = new Map([[1, new Map()], [2, new Map()]]);
 
   // A touch and a key (or two numeric keys) can hold the same button.
@@ -35,13 +35,36 @@ export function createNesInput({ buttonDown, buttonUp }) {
   }
 
   function key(code, action) {
-    const binding = bindings.get(code);
+    const binding = layout.get(code);
     if (!binding) return false;
     action(...binding, code);
     return true;
   }
 
   return {
+    actionKeys(port) {
+      const keys = {};
+      for (const [code, [player, name]] of layout) {
+        if (player === port && swappedButtons[name] && !keys[name]) {
+          keys[name] = code.replace(/^(Key|Numpad)/, '');
+        }
+      }
+      return keys;
+    },
+    setSwapped(port, enabled) {
+      for (const [code, [player, name]] of bindings) {
+        if (player !== port || !swappedButtons[name]) continue;
+        const previous = layout.get(code)[1];
+        const next = enabled ? swappedButtons[name] : name;
+        if (previous === next) continue;
+        layout.set(code, [port, next]);
+        // Move only this physical key. Touch input still follows its visible label.
+        if (held.get(port).get(previous)?.has(code)) {
+          release(port, previous, code);
+          press(port, next, code);
+        }
+      }
+    },
     keyDown: code => key(code, press),
     keyUp: code => key(code, release),
     press: (name, source) => press(1, name, source),

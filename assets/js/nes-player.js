@@ -1,5 +1,6 @@
-import { validateRom, romURL, readRomResponse, createRomLibrary, needsMenuTiming } from './nes-rom.mjs';
+import { validateRom, romURL, readRomResponse, createRomLibrary, cartridgeProfile } from './nes-rom.mjs';
 import { createNesInput, createMenuInput } from './nes-input.mjs';
+import { enableOverclock } from './nes-clock.mjs';
 
 const root = document.querySelector('[data-nes-player]');
 if (root) setupPlayer(root);
@@ -10,6 +11,8 @@ function setupPlayer(player) {
   const canvas = player.querySelector('canvas');
   const context = canvas.getContext('2d', { alpha: false });
   const status = page.querySelector('.nes-status');
+  const hint = page.querySelector('.nes-format');
+  const defaultHint = hint.textContent;
   const title = player.querySelector('[data-current-game]');
   const overlayTitle = player.querySelector('[data-overlay-title]');
   const overlayHint = player.querySelector('[data-overlay-hint]');
@@ -34,7 +37,9 @@ function setupPlayer(player) {
   const pixels = new Uint32Array(frame.data.buffer);
   let nes = null;
   let menuInput = null;
-  let timedSelect = false;
+  let profile = {};
+  let overclock = null;
+  let overclockEnabled = true;
   let romData = null;
   let gameName = '';
   let running = false;
@@ -61,6 +66,10 @@ function setupPlayer(player) {
     control('pause').disabled = !nes || loading;
     control('pause').textContent = nes && !running ? '继续' : '暂停';
     control('restart').disabled = !nes || loading;
+    const clockButton = control('overclock');
+    clockButton.hidden = !overclock || loading;
+    clockButton.textContent = overclock?.enabled ? '超频已开' : '超频已关';
+    clockButton.setAttribute('aria-pressed', String(!!overclock?.enabled));
     control('sound').disabled = !nes || loading;
     control('sound').textContent = muted ? '开启声音' : '关闭声音';
     control('sound').setAttribute('aria-pressed', String(!muted));
@@ -87,6 +96,29 @@ function setupPlayer(player) {
     },
   });
   const { release } = input;
+  function updateLayout(port, swapped) {
+    input.setSwapped(port, swapped);
+    if (port === 1) player.querySelector('.nes-action-buttons').classList.toggle('is-swapped', swapped);
+    const keys = input.actionKeys(port);
+    for (const key of page.querySelectorAll(`[data-port="${port}"] [data-button]`)) {
+      key.textContent = keys[key.dataset.button];
+    }
+    const describe = ({ A, B, TURBO_A, TURBO_B }) => `${A}、${B} 为 A、B，${TURBO_A}、${TURBO_B} 为连发 A、B。`;
+    viewport.setAttribute('aria-label', '游戏画面。1P 用 WASD 移动，主键盘 1 选择、2 开始，' +
+      describe(input.actionKeys(1)) + '2P 用方向键移动，小键盘 7 选择、8 开始，小键盘 ' +
+      describe(input.actionKeys(2)) + '空格暂停或继续。');
+  }
+  for (const toggle of page.querySelectorAll('[data-swap]')) {
+    const port = Number(toggle.dataset.swap);
+    const preference = `nes.swapAB.${port}`;
+    try { toggle.checked = localStorage.getItem(preference) === 'true'; } catch { /* Storage is optional. */ }
+    updateLayout(port, toggle.checked);
+    toggle.addEventListener('change', () => {
+      updateLayout(port, toggle.checked);
+      try { localStorage.setItem(preference, String(toggle.checked)); } catch { /* Keep the in-memory layout. */ }
+      if (running) viewport.focus({ preventScroll: true });
+    });
+  }
   function releaseAll() {
     input.releaseAll();
     menuInput?.reset();
@@ -179,7 +211,7 @@ function setupPlayer(player) {
     playAudio();
     animation = requestAnimationFrame(tick);
   }
-  function install(bytes, name, useMenuTiming) {
+  function install(bytes, name, settings) {
     validateRom(bytes);
     const candidate = new NES({
       sampleRate: 48000,
@@ -191,13 +223,16 @@ function setupPlayer(player) {
     });
     try { candidate.loadROM(bytes); } catch { throw new Error('这款游戏暂不兼容，请从卡带架选择其他游戏。'); }
     // This revision reads an uninitialized world index on boot (0xff becomes 0-1).
-    if (useMenuTiming) candidate.cpu.mem.fill(0, 0, 0x800);
-    timedSelect = useMenuTiming;
-    menuInput = createMenuInput(candidate, Controller, timedSelect);
+    if (settings.timedSelect) candidate.cpu.mem.fill(0, 0, 0x800);
+    overclock = settings.overclock ? enableOverclock(candidate) : null;
+    if (overclock) overclock.enabled = overclockEnabled;
+    profile = settings;
+    menuInput = createMenuInput(candidate, Controller, settings.timedSelect);
     nes = candidate;
     romData = bytes;
     gameName = name;
     title.textContent = name;
+    hint.textContent = settings.hint || defaultHint;
   }
   async function load(read, name) {
     const sequence = ++loadSequence;
@@ -214,10 +249,10 @@ function setupPlayer(player) {
     controls();
     try {
       const bytes = await read(controller.signal);
-      const useMenuTiming = await needsMenuTiming(bytes);
+      const settings = await cartridgeProfile(bytes);
       if (sequence !== loadSequence) return;
       if (controller.signal.aborted) throw new DOMException('ROM reading aborted', 'AbortError');
-      install(bytes, name, useMenuTiming);
+      install(bytes, name, settings);
       loading = false;
       start();
     } catch (error) {
@@ -294,8 +329,16 @@ function setupPlayer(player) {
       case 'pause': running ? pause() : start(); break;
       case 'restart':
         pause(false);
-        try { install(romData, gameName, timedSelect); start(); }
+        try { install(romData, gameName, profile); start(); }
         catch { overlay('error', '这盘卡带暂时无法运行', '请从卡带架选择其他游戏。'); announce('重新开始失败，请选择其他游戏。', true); }
+        break;
+      case 'overclock':
+        if (!overclock || loading) break;
+        overclockEnabled = !overclock.enabled;
+        overclock.enabled = overclockEnabled;
+        controls();
+        announce(`${gameName} · ${overclockEnabled ? '已开启超频' : '已恢复原速'}`);
+        if (running) viewport.focus({ preventScroll: true });
         break;
       case 'sound':
         muted = !muted;

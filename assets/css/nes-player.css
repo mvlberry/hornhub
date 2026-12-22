@@ -39,6 +39,7 @@
 .nes-toolbar { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; padding: 13px 18px; border-top: 1px solid #363834; }
 .nes-toolbar-group { display: flex; gap: 6px 16px; flex-wrap: wrap; }
 .nes-toolbar button { min-height: 30px; padding: 4px 0; border: 0; background: transparent; color: #c2c7b9; font-size: 11px; }
+.nes-toolbar [data-action="overclock"][aria-pressed="true"] { color: #b7d68c; }
 .nes-toolbar button:not(:disabled):hover { color: #fff; }
 .nes-touch-controls { display: none; justify-content: space-between; align-items: center; gap: 12px; padding: 20px; border-top: 1px solid #363834; }
 .nes-touch-controls button { touch-action: none; -webkit-touch-callout: none; border: 1px solid #62695a; background: #32372d; color: #e4e7dd; }
@@ -49,18 +50,24 @@
 .nes-system-buttons { display: flex; flex-shrink: 0; gap: 8px; align-self: flex-end; padding-bottom: 8px; }
 .nes-system-buttons button { min-height: 36px; padding: 5px 8px; border-radius: 4px; font-size: 9px; letter-spacing: .04em; white-space: nowrap; }
 .nes-action-buttons { display: flex; gap: 12px; transform: translateY(-7px) rotate(-12deg); }
+.nes-action-buttons.is-swapped { flex-direction: row-reverse; }
 .nes-action-buttons button { width: 43px; height: 43px; padding: 0; border: 1px solid #d17b6b; border-radius: 50%; background: #ad5346; font-size: 17px; }
 .nes-action-buttons button.is-held { background: #da8978; }
 .nes-below { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px 20px; margin: 14px 0 24px; color: var(--elizen-muted); font: 400 11px/1.8 var(--elizen-sans); }
 .nes-status { margin: 0; }
 .nes-status[data-error="true"] { color: var(--elizen-accent); }
-.nes-format { white-space: nowrap; letter-spacing: .04em; }
+.nes-format { letter-spacing: .04em; }
 .nes-key-guide { padding: 8px 0 12px; border-top: 1px solid var(--elizen-rule); color: var(--elizen-muted); font: 400 12px/1.8 var(--elizen-sans); }
+.nes-key-settings { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; margin: 4px 0 8px; color: var(--elizen-ink); }
+.nes-key-settings strong { margin-right: auto; font-size: 14px; }
+.nes-key-settings label { display: flex; align-items: center; gap: 6px; min-height: 36px; cursor: pointer; }
+.nes-key-settings input { width: 15px; height: 15px; margin: 0; accent-color: var(--elizen-accent); cursor: pointer; }
 .nes-key-guide table { width: 100%; border: 0; border-collapse: collapse; }
 .nes-key-guide thead, .nes-key-guide tr { background: transparent; }
 .nes-key-guide th, .nes-key-guide td { padding: 7px 2px; border: 0; text-align: center; font-weight: 500; white-space: nowrap; }
 .nes-key-guide th:first-child { padding-left: 0; text-align: left; }
 .nes-key-guide tbody th { color: var(--elizen-accent); font-weight: 600; }
+.nes-key-guide th small { display: block; color: var(--elizen-muted); font-size: 11px; font-weight: 400; }
 .nes-key-guide kbd { display: inline-block; box-sizing: border-box; min-width: 26px; padding: 1px 5px; border: 1px solid var(--elizen-rule); border-radius: 3px; background: #f5f3ee; color: var(--elizen-ink); font: inherit; text-align: center; }
 .nes-key-guide kbd + kbd { margin-left: 3px; }
 .nes-system-keys { display: flex; flex-wrap: wrap; gap: 10px 24px; margin-top: 10px; padding-top: 16px; border-top: 1px solid var(--elizen-rule); }
@@ -87,6 +94,7 @@
   .nes-system-keys { gap: 8px 14px; }
 }
 @media (max-width: 480px) {
+  .nes-key-settings { column-gap: 10px; }
   .nes-key-guide { font-size: 11px; }
   .nes-key-guide kbd { min-width: 20px; padding: 1px 3px; }
   .nes-key-guide kbd + kbd { margin-left: 2px; }
@@ -100,6 +108,10 @@
   .nes-system-buttons { grid-area: 2 / 1 / 3 / 3; justify-self: center; padding-bottom: 0; }
 }
 @media (max-width: 370px) {
+  .nes-system-keys { justify-content: space-between; gap: 6px; }
+  .nes-system-keys kbd { padding-inline: 2px; }
+  .nes-key-guide th, .nes-key-guide td { padding-inline: 1px; }
+  .nes-key-guide td:nth-child(2) kbd { min-width: 0; padding-inline: 1px; border: 0; background: transparent; }
   .nes-dpad { grid-template: repeat(3, 32px) / repeat(3, 32px); }
   .nes-system-buttons { gap: 4px; }
   .nes-system-buttons button { padding-right: 5px; padding-left: 5px; }

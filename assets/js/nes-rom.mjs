@@ -1,13 +1,21 @@
 export const MAX_ROM_BYTES = 8 * 1024 * 1024;
 export const MAX_LIBRARY_BYTES = 1024 * 1024;
 
-// Only this specific cartridge revision needs zeroed power-on RAM and timed SELECT.
-// Matching the file rather than the title leaves other revisions alone.
-export async function needsMenuTiming(bytes) {
-  if (bytes.length !== 40976 || !globalThis.crypto?.subtle) return false;
+// Match exact revisions. A different cartridge with the same name or mapper
+// must still run at its normal speed with the core's default power-on state.
+export async function cartridgeProfile(bytes) {
+  if (![40976, 262160].includes(bytes.length) || !globalThis.crypto?.subtle) return {};
   const digest = await crypto.subtle.digest('SHA-256', bytes);
   const hex = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
-  return hex === 'fac86ec81aa86bd3f637b674569266966992b845f3df22bf7aad18eb9381f671';
+  switch (hex) {
+    case 'fac86ec81aa86bd3f637b674569266966992b845f3df22bf7aad18eb9381f671':
+      return { timedSelect: true }; // 超级玛丽
+    case '991824271dae21387caa3d20e6393f0cbf751b901c0b78bc6456b79d5b0d2eff':
+      // 魂斗罗力量改 can ignore the second player's direction on a simultaneous press.
+      return { overclock: true, hint: '双人选角时，先按字母 A，再按方向键 ←。两个角色都亮起后，按小键盘 8 开始。' };
+    default:
+      return {};
+  }
 }
 
 export function validateRom(bytes) {

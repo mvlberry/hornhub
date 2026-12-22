@@ -354,15 +354,16 @@ async function gamepads() {
   return { input, frame };
 }
 
-test('keyboard directs WASD and J/K to 1P, arrows and digits or numpad to 2P', async () => {
+test('digit row 1/2 and numpad 7/8 are separate select/start pairs', async () => {
   const { input, frame } = await gamepads();
   const p1 = {
     KeyW: 'UP', KeyA: 'LEFT', KeyS: 'DOWN', KeyD: 'RIGHT',
-    KeyJ: 'A', KeyK: 'B', Enter: 'START', ShiftLeft: 'SELECT', ShiftRight: 'SELECT',
+    KeyJ: 'A', KeyK: 'B', Digit1: 'SELECT', Digit2: 'START',
+    Enter: 'START', ShiftLeft: 'SELECT', ShiftRight: 'SELECT',
   };
   const p2 = {
     ArrowUp: 'UP', ArrowLeft: 'LEFT', ArrowDown: 'DOWN', ArrowRight: 'RIGHT',
-    Digit1: 'A', Digit2: 'B', Numpad1: 'A', Numpad2: 'B',
+    Numpad1: 'A', Numpad2: 'B', Numpad7: 'SELECT', Numpad8: 'START',
   };
   for (const [code, name] of Object.entries({ ...p1, ...p2 })) {
     assert.equal(input.keyDown(code), true, code);
@@ -398,21 +399,76 @@ test('turbo release restores normal buttons without dropping touch or the other 
   const { input, frame } = await gamepads();
   input.keyDown('KeyJ');
   input.press('A', 'pointer-1');
-  input.keyDown('Digit1');
   input.keyDown('Numpad1');
   input.keyDown('KeyU');
   input.keyDown('Digit5');
+  input.keyDown('Numpad5');
   assert.equal(input.isHeld('B'), false, '2P turbo should not highlight 1P touch controls');
   assert.deepEqual(frame(), [['A'], ['A', 'B']]);
   assert.deepEqual(frame(), [[], ['A']]);
   input.keyUp('KeyU');
-  input.keyUp('Digit1');
+  input.keyUp('Digit5');
   assert.deepEqual(frame(), [['A'], ['A', 'B']]);
   input.keyUp('KeyJ');
   input.keyUp('Numpad1');
   assert.deepEqual(frame(), [['A'], []]);
   input.release('A', 'pointer-1');
   assert.deepEqual(frame(), [[], ['B']]);
+});
+
+test('each port can swap A/B and both turbo keys independently', async () => {
+  const { input, frame } = await gamepads();
+  for (const [one, two] of [[true, false], [false, true], [true, true], [false, false]]) {
+    input.setSwapped(1, one);
+    input.setSwapped(2, two);
+    assert.deepEqual(input.actionKeys(1), one
+      ? { A: 'K', B: 'J', TURBO_A: 'I', TURBO_B: 'U' }
+      : { A: 'J', B: 'K', TURBO_A: 'U', TURBO_B: 'I' });
+    assert.deepEqual(input.actionKeys(2), two
+      ? { A: '2', B: '1', TURBO_A: '5', TURBO_B: '4' }
+      : { A: '1', B: '2', TURBO_A: '4', TURBO_B: '5' });
+    for (const [a, b, turbo, index] of [
+      ['KeyJ', 'Numpad1', false, 0], ['KeyK', 'Numpad2', false, 1],
+      ['KeyU', 'Numpad4', true, 0], ['KeyI', 'Numpad5', true, 1],
+      ['KeyU', 'Digit4', true, 0], ['KeyI', 'Digit5', true, 1],
+    ]) {
+      input.keyDown(a);
+      input.keyDown(b);
+      const expected = [one, two].map(swapped => [(swapped ? 'BA' : 'AB')[index]]);
+      assert.deepEqual(frame(), expected);
+      assert.deepEqual(frame(), turbo ? [[], []] : expected);
+      input.keyUp(a);
+      input.keyUp(b);
+      assert.deepEqual(frame(), [[], []]);
+    }
+  }
+});
+
+test('changing A/B while held leaves touch labels, select/start and the other port intact', async () => {
+  const { input, frame } = await gamepads();
+  for (const code of ['KeyJ', 'Digit1', 'ShiftLeft', 'Numpad1', 'Numpad8']) input.keyDown(code);
+  input.press('A', 'pointer-1');
+  input.setSwapped(1, true);
+  input.setSwapped(1, true);
+  input.keyUp('Digit1');
+  assert.deepEqual(frame(), [['A', 'B', 'SELECT'], ['A', 'START']]);
+  input.release('A', 'pointer-1');
+  input.keyUp('ShiftLeft');
+  input.setSwapped(2, true);
+  assert.deepEqual(frame(), [['B'], ['B', 'START']]);
+  for (const code of ['KeyJ', 'Numpad1', 'Numpad8']) input.keyUp(code);
+  assert.deepEqual(frame(), [[], []]);
+
+  input.keyDown('Digit4');
+  input.keyDown('Numpad4');
+  input.setSwapped(2, false);
+  input.keyUp('Digit4');
+  assert.deepEqual(frame(), [[], ['A']]);
+  input.releaseAll();
+  assert.deepEqual(frame(), [[], []]);
+  assert.deepEqual(frame(), [[], []]);
+  input.keyDown('KeyJ');
+  assert.deepEqual(frame(), [['B'], []], 'blur keeps the current layout');
 });
 
 test('releaseAll on pause or blur clears both ports and held turbo sources', async () => {
@@ -543,4 +599,50 @@ test('audio worklet bounds its queue, plays stereo in order and resets to silenc
   queue.port.onmessage({ data: { reset: true } });
   queue.process([], [[left, right]]);
   assert(left.every(value => value === 0) && right.every(value => value === 0));
+});
+
+test('cartridge profiles require an exact match, even for the same size and mapper', async () => {
+  assert.deepEqual(await rom.cartridgeProfile(fixture()), {});
+  for (const [prg, chr, flags] of [[2, 1, 0x01], [8, 16, 0x41]]) {
+    const bytes = new Uint8Array(16 + prg * 16384 + chr * 8192);
+    bytes.set(fixture());
+    bytes.set([prg, chr, flags], 4);
+    assert.deepEqual(await rom.cartridgeProfile(rom.validateRom(bytes)), {});
+  }
+});
+
+test('overclock adds CPU time only to the selected NES and preserves video and audio rates', async () => {
+  const { enableOverclock } = await import('../assets/js/nes-clock.mjs');
+  function consoleWithTone() {
+    let frames = 0, samples = 0;
+    const nes = new NES({
+      sampleRate: 48000,
+      onFrame() { frames++; },
+      onAudioSample() { samples++; },
+    });
+    nes.loadROM(fixture({ tone: true }));
+    function run() {
+      const start = nes.cpu.cycles;
+      frames = samples = 0;
+      for (let i = 0; i < 60; i++) nes.frame();
+      return { cycles: nes.cpu.cycles - start, frames, samples };
+    }
+    return { nes, run };
+  }
+
+  const selected = consoleWithTone();
+  const clock = enableOverclock(selected.nes);
+  const other = consoleWithTone();
+  assert.equal(clock.enabled, true);
+  for (const enabled of [true, false, true]) {
+    clock.enabled = enabled;
+    const normal = other.run();
+    const actual = selected.run();
+    // The NTSC core runs just above 60 Hz, so 60 frames span slightly under a second.
+    assert(Math.abs(normal.cycles - 60 * 262 * 341 / 3) <= 3);
+    assert(Math.abs(normal.samples - 48000) < 100);
+    assert.equal(actual.cycles - normal.cycles, enabled ? 60 * 240 * 341 / 3 : 0);
+    assert.equal(actual.frames, 60);
+    assert.equal(actual.samples, normal.samples);
+  }
 });
